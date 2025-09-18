@@ -10,7 +10,9 @@ import com.kacperskaza.githubscanner.model.GithubRepo;
 import com.kacperskaza.githubscanner.model.Repository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
@@ -22,15 +24,24 @@ public class GithubService {
 	private static final Logger log = LoggerFactory.getLogger(GithubService.class); // Logger
 	private final RestClient githubRestClient;
 
+	@Value("${github.token}")
+	private String githubToken;
+
 	public GithubService(final RestClient githubRestClient) {
 		this.githubRestClient = githubRestClient;
 	}
 
 	public List<Repository> getUserRepositories(final String username) {
 		try {
-			final var githubRepos = githubRestClient.get()
-					.uri("/users/{username}/repos", username)
-					.retrieve()
+			var request = githubRestClient.get()
+					.uri("/users/{username}/repos", username);
+
+			// Authorization
+			if (githubToken != null && !githubToken.isBlank()) {
+				request = request.header(HttpHeaders.AUTHORIZATION, "Bearer " + githubToken);
+			}
+
+			final var githubRepos = request.retrieve()
 					.onStatus(HttpStatus.NOT_FOUND::equals, (req, res) -> {
 						throw new UserNotFoundException("User with username '" + username + "' not found on GitHub.");
 					})
@@ -58,9 +69,15 @@ public class GithubService {
 	}
 
 	private List<Branch> getRepositoryBranches(final String username, final String repoName) {
-		final var githubBranches = githubRestClient.get()
-				.uri("/repos/{username}/{repoName}/branches", username, repoName)
-				.retrieve()
+		var request = githubRestClient.get()
+				.uri("/repos/{username}/{repoName}/branches", username, repoName);
+
+		// Authorization
+		if (githubToken != null && !githubToken.isBlank()) {
+			request = request.header(HttpHeaders.AUTHORIZATION, "Bearer " + githubToken);
+		}
+
+		final var githubBranches = request.retrieve()
 				.body(new ParameterizedTypeReference<List<GithubBranch>>() {});
 
 		if (githubBranches == null || githubBranches.isEmpty()) {
